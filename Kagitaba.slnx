@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/Projektmappenelemente/">
+    <File Path="CHANGELOG.md" />
+    <File Path="README.md" />
+  </Folder>
+  <Project Path="Kagitaba.Application/Kagitaba.Application.csproj" />
+  <Project Path="Kagitaba.Domain/Kagitaba.Domain.csproj" />
+  <Project Path="Kagitaba.Infrastructure/Kagitaba.Infrastructure.csproj" />
+  <Project Path="Kagitaba.Web/Kagitaba.Web.csproj" />
+</Solution>
