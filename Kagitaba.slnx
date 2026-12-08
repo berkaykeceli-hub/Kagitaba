@@ -6,5 +6,6 @@
   <Project Path="Kagitaba.Application/Kagitaba.Application.csproj" />
   <Project Path="Kagitaba.Domain/Kagitaba.Domain.csproj" />
   <Project Path="Kagitaba.Infrastructure/Kagitaba.Infrastructure.csproj" />
-  <Project Path="Kagitaba.Web/Kagitaba.Web.csproj" />
+  <Project Path="Kagitaba.UI/Kagitaba.UI.csproj" Id="766ef4cb-db02-4a92-b31c-e57fd7f034cf" />
+  <Project Path="Kagitaba.Web/Kagitaba.Web.csproj" Id="6310c5de-b8f5-48b6-a30d-e9c60d28a1cf" />
 </Solution>

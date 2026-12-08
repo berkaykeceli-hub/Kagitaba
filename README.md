@@ -1,31 +1,30 @@
-# 🔐 Kagitaba
+# Kagitaba
 
-Kagitaba ist ein lokaler, modular aufgebauter Passwort-Manager auf Basis von C# (.NET 10) und Blazor. 
-Das Projekt wurde nach den Prinzipien der Clean Architecture entworfen, um Sicherheitslogik, Datenhaltung und Benutzeroberfläche strikt voneinander zu trennen.
+Kagitaba ist ein modularer Passwort-Manager mit integrierter Security-Toolbox auf Basis von C# (.NET 10) und Blazor WebAssembly.
+Das Projekt folgt den Prinzipien der Clean Architecture und ist durch eine ausgelagerte Razor Class Library (Kagitaba.UI) direkt für Cross-Platform-Erweiterungen (.NET MAUI Blazor Hybrid für Desktop & Mobile) vorbereitet.
 
----
+## Sicherheitsprinzip (Zero-Knowledge / Zero-Plaintext)
+- Clientseitige Kryptografie: Alle kryptografischen Operationen laufen zu 100 % lokal im Client (Blazor WebAssembly).
+- Key-Derivation: Aus dem Master-Passwort und einem individuellen Salt wird lokal per PBKDF2-SHA256 (600.000 Iterationen) der 256-Bit-Schlüssel abgeleitet.
+- Auth-Verifier: Zur Anmeldung wird ein zweiter, abgeleiteter Prüf-Hash erzeugt – weder das Master-Passwort noch der echte Entschlüsselungsschlüssel verlassen jemals das Gerät.
+- Authenticated Encryption: Passwörter, Notizen und Passwort-Historien werden vor dem Speichern mit AES-256-GCM (inkl. individueller Nonce und Integritäts-Tag) verschlüsselt.
 
-## ✨ Geplante & Umgesetzte Features
+## Kernfunktionen & Security-Toolbox
+- [ ] Multi-Profil-Verwaltung: Registrierung, Tresor-Entsperrung und Master-Passwort-Änderung inkl. Re-Encryption.
+- [ ] Passwort-Grids: Übersichtliches Karten-Layout mit Live-Suche, Kategorie-Filtern, Eye-Toggle und Ein-Klick-Kopieren (inkl. 30-Sekunden Clipboard-Auto-Clear).
+- [ ] Kryptografischer Passwort-Generator: Sichere Passwortgenerierung über System.Security.Cryptography.RandomNumberGenerator.
+- [ ] 30-Tage-Rotations-Tracker & Historie: Überwacht das Passwort-Alter, zeigt überfällige Tage prominent an und sichert abgelöste Passwörter verschlüsselt in einer Historie.
+- [ ] Security-Toolbox (IToolboxModule): Erweiterbares Plugin-System für Mini-Tools (z. B. Entropie-Checker, 2FA/TOTP-Generator, Recovery-Notizen).
+- [ ] Auto-Lock & Backup: Automatische Tresor-Sperre bei Inaktivität sowie verschlüsselter JSON-Export/Import.
 
-- [ ] Multi-Profil-Verwaltung: Registrierung und Login verschiedener Benutzerprofile mit geschütztem Master-Passwort.
-- [ ] Passwort-Grids: Übersichtliche Verwaltung individueller App- und Dienst-Passwörter in benennbaren Karten/Grids.
-- [ ] Kryptografischer Passwort-Generator: Erstellung hochsicherer, anpassbarer Passwörter.
-- [ ] 30-Tage-Rotations-Erinnerung: Automatische Überwachung des Passwort-Alters mit visueller Warnung nach 30 Tagen.
-- [ ] Zero-Plaintext-Sicherheit: Hashing der Master-Passwörter (PBKDF2) sowie symmetrische Verschlüsselung (AES-256) aller gespeicherten Zugangsdaten in einer lokalen SQLite-Datenbank.
+## Architektur & Tech-Stack
+- Kagitaba.Domain: Kernmodelle (UserProfile, PasswordEntry, PasswordHistoryItem) & Interfaces (0 externe Abhängigkeiten)
+- Kagitaba.Application: Geschäftslogik (Passwort-Generator, Rotations-Tracking, Backup & Tresor-Orchestrierung)
+- Kagitaba.Infrastructure: Client-Kryptografie (PBKDF2 + AES-256-GCM) & Datenzugriff (Supabase PostgreSQL / optional SQLite)
+- Kagitaba.UI: Wiederverwendbare Razor Class Library (MudBlazor-Komponenten, Grids & Toolbox-Widgets)
+- Kagitaba.Web: Eigenständige Blazor WebAssembly Standalone App
 
----
-
-## 🏗️ Architektur & Tech-Stack
-
-Das Projekt ist als Multi-Project Solution aufgebaut:
-
-- Kagitaba.Domain: Kernmodelle (Entities) & Interfaces (0 externe Abhängigkeiten)
-- Kagitaba.Application: Geschäftslogik (Passwort-Generator, 30-Tage-Prüfung, Services)
-- Kagitaba.Infrastructure: Datenzugriff (EF Core + SQLite) & Kryptografie (AES-256, PBKDF2)
-- Kagitaba.Web: Benutzeroberfläche (Blazor Server & MudBlazor UI)
-
-## 🚀 Lokales Setup
-
-1. Repository klonen und Kagitaba.sln in Visual Studio 2022 öffnen.
+## Lokales Setup
+1. Repository klonen und Kagitaba.sln in Visual Studio 2026 öffnen.
 2. Kagitaba.Web als Startprojekt festlegen.
 3. Anwendung starten (F5).
