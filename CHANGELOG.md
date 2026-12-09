@@ -9,6 +9,12 @@ Das Format basiert auf Keep a Changelog.
 - Supabase-Datenbankschema (inkl. Row-Level-Security) & IVaultRepository in Kagitaba.Infrastructure anbinden
 - MudBlazor-Oberfläche in Kagitaba.UI entwickeln
 
+## [0.3.0] - 2026-12-09
+### Hinzugefügt (Added)
+- Kryptografischen Passwort-Generator (CryptoPasswordGenerator) inkl. Ausschluss mehrdeutiger Zeichen implementiert.
+- Zentralen VaultService mit AES-256-GCM Ver-/Entschlüsselung, 30-Tage-Rotations-Tracking, verschlüsselter 5er-Historie und JSON-Backup-Export/-Import erstellt.
+- xUnit-Testsuite auf 11 Unit-Tests für Kryptografie, Passwort-Generierung und Tresor-Logik erweitert.
+
 ## [0.2.0] - 2026-12-08
 ### Geändert & Hinzugefügt (Changed & Added)
 - Architektur auf 5-Projekt-Clean-Architecture erweitert (Kagitaba.UI als Razor Class Library ergänzt, Kagitaba.Web auf Blazor WebAssembly Standalone umgestellt).

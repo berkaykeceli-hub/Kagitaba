@@ -4,12 +4,12 @@ namespace Kagitaba.Domain.Interfaces;
 
 public interface IVaultRepository
 {
-    Task<UserProfile?> GetUserByUsernameAsync(string username);
-    Task<List<UserProfile>> GetAllUsersAsync();
-    Task AddUserAsync(UserProfile user);
+    Task<UserProfile?> GetProfileByUsernameAsync(string username, CancellationToken ct = default);
+    Task CreateProfileAsync(UserProfile profile, CancellationToken ct = default);
 
-    Task<List<PasswordEntry>> GetEntriesForUserAsync(Guid userId);
-    Task AddEntryAsync(PasswordEntry entry);
-    Task UpdateEntryAsync(PasswordEntry entry);
-    Task DeleteEntryAsync(Guid entryId);
+    Task<List<PasswordEntry>> GetEntriesByUserIdAsync(Guid userProfileId, CancellationToken ct = default);
+    Task<PasswordEntry?> GetEntryByIdAsync(Guid entryId, CancellationToken ct = default);
+    Task AddEntryAsync(PasswordEntry entry, CancellationToken ct = default);
+    Task UpdateEntryAsync(PasswordEntry entry, CancellationToken ct = default);
+    Task DeleteEntryAsync(Guid entryId, CancellationToken ct = default);
 }

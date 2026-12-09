@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Kagitaba.Application\Kagitaba.Application.csproj" />
     <ProjectReference Include="..\Kagitaba.Domain\Kagitaba.Domain.csproj" />
     <ProjectReference Include="..\Kagitaba.Infrastructure\Kagitaba.Infrastructure.csproj" />
   </ItemGroup>

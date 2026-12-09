@@ -12,8 +12,9 @@ Das Projekt folgt den Prinzipien der Clean Architecture und ist durch eine ausge
 ## Kernfunktionen & Security-Toolbox
 - [ ] Multi-Profil-Verwaltung: Registrierung, Tresor-Entsperrung und Master-Passwort-Änderung inkl. Re-Encryption.
 - [ ] Passwort-Grids: Übersichtliches Karten-Layout mit Live-Suche, Kategorie-Filtern, Eye-Toggle und Ein-Klick-Kopieren (inkl. 30-Sekunden Clipboard-Auto-Clear).
-- [ ] Kryptografischer Passwort-Generator: Sichere Passwortgenerierung über System.Security.Cryptography.RandomNumberGenerator.
-- [ ] 30-Tage-Rotations-Tracker & Historie: Überwacht das Passwort-Alter, zeigt überfällige Tage prominent an und sichert abgelöste Passwörter verschlüsselt in einer Historie.
+- [X] Kryptografischer Passwort-Generator: Sichere Passwortgenerierung über System.Security.Cryptography.RandomNumberGenerator.
+- [X] 30-Tage-Rotations-Tracker & Historie: Überwacht das Passwort-Alter, zeigt überfällige Tage prominent an und sichert abgelöste Passwörter verschlüsselt in einer Historie.
+- [X] Verschlüsseltes Backup: JSON-Export und -Import aller verschlüsselten Tresor-Einträge.
 - [ ] Security-Toolbox (IToolboxModule): Erweiterbares Plugin-System für Mini-Tools (z. B. Entropie-Checker, 2FA/TOTP-Generator, Recovery-Notizen).
 - [ ] Auto-Lock & Backup: Automatische Tresor-Sperre bei Inaktivität sowie verschlüsselter JSON-Export/Import.
 
@@ -23,8 +24,9 @@ Das Projekt folgt den Prinzipien der Clean Architecture und ist durch eine ausge
 - Kagitaba.Infrastructure: Client-Kryptografie (PBKDF2 + AES-256-GCM) & Datenzugriff (Supabase PostgreSQL / optional SQLite)
 - Kagitaba.UI: Wiederverwendbare Razor Class Library (MudBlazor-Komponenten, Grids & Toolbox-Widgets)
 - Kagitaba.Web: Eigenständige Blazor WebAssembly Standalone App
+- Kagitaba.Tests: Automatisierte xUnit-Testsuite für Kryptografie, Passwort-Generierung und Tresor-Logik
 
 ## Lokales Setup
 1. Repository klonen und Kagitaba.sln in Visual Studio 2026 öffnen.
 2. Kagitaba.Web als Startprojekt festlegen.
-3. Anwendung starten (F5).
+3. Anwendung starten (F5) oder Unit-Tests über den Test-Explorer ausführen.
