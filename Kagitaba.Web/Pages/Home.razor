@@ -1,7 +1,493 @@
 ﻿@page "/"
+@implements IDisposable
+@using System.Security.Cryptography
+@using System.Text
+@using Kagitaba.Application.DTOs
+@using Kagitaba.Application.Services
+@using Kagitaba.Infrastructure.Persistence
+@inject SupabaseAuthService AuthService
+@inject VaultService VaultService
+@inject VaultSessionState Session
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Kagitaba – Tresor</PageTitle>
 
-<h1>Hello, world!</h1>
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4"
+              @onmousemove="() => Session.Touch()"
+              @onkeydown="() => Session.Touch()">
+    @if (!Session.IsUnlocked)
+    {
+        <MudPaper Class="pa-6 mx-auto" MaxWidth="460px" Elevation="2">
+            <MudText Typo="Typo.h5" Class="mb-1">Kagitaba</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                Zero-Knowledge Passwort-Tresor (Vorläufige Test-UI)
+            </MudText>
 
-Welcome to your new app.
+            <MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pt-4">
+                <MudTabPanel Text="Anmelden">
+                    <MudStack Spacing="3">
+                        <MudTextField @bind-Value="_loginUsername" Label="Benutzername" Variant="Variant.Outlined" />
+                        <MudTextField @bind-Value="_loginEmail" Label="E-Mail" Variant="Variant.Outlined" />
+                        <MudTextField @bind-Value="_loginMasterPassword" Label="Master-Passwort"
+                                      InputType="InputType.Password" Variant="Variant.Outlined" />
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                                   Disabled="_isBusy" OnClick="HandleLoginAsync">
+                            @(_isBusy ? "Entschlüssle Tresor..." : "Tresor entsperren")
+                        </MudButton>
+                    </MudStack>
+                </MudTabPanel>
+
+                <MudTabPanel Text="Registrieren">
+                    <MudStack Spacing="3">
+                        <MudTextField @bind-Value="_regUsername" Label="Benutzername" Variant="Variant.Outlined" />
+                        <MudTextField @bind-Value="_regEmail" Label="E-Mail" Variant="Variant.Outlined" />
+                        <MudTextField @bind-Value="_regMasterPassword" Label="Master-Passwort"
+                                      InputType="InputType.Password" Variant="Variant.Outlined" />
+                        <MudButton Variant="Variant.Filled" Color="Color.Success" FullWidth="true"
+                                   Disabled="_isBusy" OnClick="HandleRegisterAsync">
+                            @(_isBusy ? "Erstelle Tresor..." : "Konto & Tresor erstellen")
+                        </MudButton>
+                    </MudStack>
+                </MudTabPanel>
+            </MudTabs>
+
+            @if (!string.IsNullOrWhiteSpace(_authError))
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-4">@_authError</MudAlert>
+            }
+        </MudPaper>
+    }
+    else
+    {
+        <MudPaper Class="pa-4 mb-4" Elevation="1">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap">
+                <div>
+                    <MudText Typo="Typo.h5">Kagitaba Tresor</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        Angemeldet als @Session.CurrentUser?.Username • @_entries.Count Einträge
+                    </MudText>
+                </div>
+
+                <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="OpenCreateForm">
+                        Neuer Eintrag
+                    </MudButton>
+
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download"
+                               OnClick="ExportBackupAsync">
+                        Export
+                    </MudButton>
+
+                    <MudFileUpload T="IBrowserFile" FilesChanged="ImportBackupAsync" Accept=".json" Class="ma-0">
+                        <ActivatorContent>
+                            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Upload">
+                                Import
+                            </MudButton>
+                        </ActivatorContent>
+                    </MudFileUpload>
+
+                    <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Lock"
+                               OnClick="HandleLock">
+                        Sperren
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudPaper>
+
+        @if (_showForm)
+        {
+            <MudPaper Class="pa-4 mb-4" Elevation="2">
+                <MudText Typo="Typo.h6" Class="mb-3">
+                    @(_editingEntryId is null ? "Neuen Passwort-Eintrag anlegen" : "Eintrag bearbeiten / Passwort rotieren")
+                </MudText>
+
+                <MudGrid Spacing="2">
+                    <MudItem xs="12" sm="6">
+                        <MudTextField @bind-Value="_formTitle" Label="Titel (z. B. GitHub)" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudTextField @bind-Value="_formUsername" Label="Benutzername / E-Mail" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudTextField @bind-Value="_formPassword" Label="Passwort" Variant="Variant.Outlined"
+                                      Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Casino"
+                                      OnAdornmentClick="GenerateRandomPassword" />
+                    </MudItem>
+                    <MudItem xs="12" sm="3">
+                        <MudTextField @bind-Value="_formCategory" Label="Kategorie" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" sm="3">
+                        <MudNumericField @bind-Value="_formRotationDays" Label="Rotation (Tage)" Min="1" Max="365" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudTextField @bind-Value="_formNotes" Label="Notizen (optional, wird ebenfalls verschlüsselt)"
+                                      Lines="2" Variant="Variant.Outlined" />
+                    </MudItem>
+                </MudGrid>
+
+                <MudStack Row="true" Spacing="2" Class="mt-3">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_isBusy" OnClick="SaveEntryAsync">
+                        Speichern
+                    </MudButton>
+                    <MudButton Variant="Variant.Text" OnClick="() => _showForm = false">Abbrechen</MudButton>
+                </MudStack>
+            </MudPaper>
+        }
+
+        <MudTextField @bind-Value="_searchQuery" Placeholder="Suche nach Titel, Benutzer oder Kategorie..."
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                      Variant="Variant.Outlined" Immediate="true" Class="mb-4" />
+
+        @if (_isLoadingEntries)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
+        }
+        else if (!FilteredEntries.Any())
+        {
+            <MudAlert Severity="Severity.Info">Keine Einträge gefunden. Lege oben über „Neuer Eintrag“ dein erstes Passwort an.</MudAlert>
+        }
+        else
+        {
+            <MudStack Spacing="2">
+                @foreach (var item in FilteredEntries)
+                {
+                    var isRevealed = _revealedIds.Contains(item.Id);
+
+                    <MudPaper Class="pa-4" Elevation="1">
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap">
+                            <div>
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                                    <MudText Typo="Typo.h6">@item.Title</MudText>
+                                    @if (!string.IsNullOrWhiteSpace(item.Category))
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@item.Category</MudChip>
+                                    }
+                                    @if (item.IsOverdue)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Error">
+                                            Überfällig (@item.OverdueByDays Tage)
+                                        </MudChip>
+                                    }
+                                </MudStack>
+
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">@item.UsernameOrEmail</MudText>
+                                <MudText Typo="Typo.body1" Class="mt-1" Style="font-family: monospace;">
+                                    @(isRevealed ? item.PlainPassword : "••••••••••••••••")
+                                </MudText>
+
+                                @if (!string.IsNullOrWhiteSpace(item.PlainNotes))
+                                {
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-1">
+                                        Notiz: @item.PlainNotes
+                                    </MudText>
+                                }
+                            </div>
+
+                            <MudStack Row="true" Spacing="1">
+                                <MudIconButton Icon="@(isRevealed ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                               Title="Passwort anzeigen/verbergen"
+                                               OnClick="() => ToggleReveal(item.Id)" />
+                                <MudIconButton Icon="@Icons.Material.Filled.ContentCopy"
+                                               Title="Passwort kopieren"
+                                               OnClick="() => CopyToClipboardAsync(item.PlainPassword)" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                               Title="Bearbeiten / Rotieren"
+                                               OnClick="() => OpenEditForm(item)" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error"
+                                               Title="Löschen"
+                                               OnClick="() => DeleteEntryAsync(item.Id)" />
+                            </MudStack>
+                        </MudStack>
+
+                        @if (item.History.Count > 0)
+                        {
+                            <MudExpansionPanels Class="mt-2" Elevation="0">
+                                <MudExpansionPanel Text="@($"Passwort-Historie ({item.History.Count})")">
+                                    @foreach (var hist in item.History)
+                                    {
+                                        <MudText Typo="Typo.caption" Style="font-family: monospace;" Class="d-block">
+                                            @hist.ReplacedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm"): @hist.PlainPassword
+                                        </MudText>
+                                    }
+                                </MudExpansionPanel>
+                            </MudExpansionPanels>
+                        }
+                    </MudPaper>
+                }
+            </MudStack>
+        }
+    }
+</MudContainer>
+
+@code {
+    private bool _isBusy;
+    private bool _isLoadingEntries;
+    private string? _authError;
+
+    // Login & Registrierung
+    private string _loginUsername = string.Empty;
+    private string _loginEmail = string.Empty;
+    private string _loginMasterPassword = string.Empty;
+    private string _regUsername = string.Empty;
+    private string _regEmail = string.Empty;
+    private string _regMasterPassword = string.Empty;
+
+    // Tresor-Daten & Suche
+    private List<DecryptedPasswordDto> _entries = new();
+    private string _searchQuery = string.Empty;
+    private readonly HashSet<Guid> _revealedIds = new();
+
+    // Formular-State (Erstellen / Rotieren)
+    private bool _showForm;
+    private Guid? _editingEntryId;
+    private string _formTitle = string.Empty;
+    private string _formUsername = string.Empty;
+    private string _formPassword = string.Empty;
+    private string? _formCategory;
+    private string? _formNotes;
+    private int _formRotationDays = 30;
+
+    private IEnumerable<DecryptedPasswordDto> FilteredEntries =>
+        string.IsNullOrWhiteSpace(_searchQuery)
+            ? _entries
+            : _entries.Where(e =>
+                e.Title.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                e.UsernameOrEmail.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                (e.Category?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false));
+
+    protected override void OnInitialized()
+        => Session.OnStateChanged += HandleSessionStateChanged;
+
+    private void HandleSessionStateChanged()
+    {
+        if (!Session.IsUnlocked)
+        {
+            _entries.Clear();
+            _revealedIds.Clear();
+            _showForm = false;
+        }
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task HandleLoginAsync()
+    {
+        _authError = null;
+        _isBusy = true;
+        try
+        {
+            var (profile, masterKey) = await AuthService.UnlockAsync(
+                _loginUsername.Trim(), _loginEmail.Trim(), _loginMasterPassword);
+            _loginMasterPassword = string.Empty;
+            Session.Unlock(profile, masterKey);
+            await LoadEntriesAsync();
+        }
+        catch (Exception ex)
+        {
+            _authError = ex.Message;
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task HandleRegisterAsync()
+    {
+        _authError = null;
+        _isBusy = true;
+        try
+        {
+            var (profile, masterKey) = await AuthService.RegisterAsync(
+                _regUsername.Trim(), _regEmail.Trim(), _regMasterPassword);
+            _regMasterPassword = string.Empty;
+            Session.Unlock(profile, masterKey);
+            await LoadEntriesAsync();
+            Snackbar.Add("Konto & Tresor erfolgreich erstellt!", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            _authError = ex.Message;
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task LoadEntriesAsync()
+    {
+        if (!Session.IsUnlocked || Session.CurrentUser is null) return;
+        _isLoadingEntries = true;
+        try
+        {
+            _entries = await VaultService.GetDecryptedEntriesAsync(
+                Session.CurrentUser.Id, Session.GetMasterKeyOrThrow());
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Fehler beim Laden: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isLoadingEntries = false;
+        }
+    }
+
+    private void OpenCreateForm()
+    {
+        _editingEntryId = null;
+        _formTitle = string.Empty;
+        _formUsername = string.Empty;
+        _formPassword = string.Empty;
+        _formCategory = string.Empty;
+        _formNotes = string.Empty;
+        _formRotationDays = 30;
+        _showForm = true;
+    }
+
+    private void OpenEditForm(DecryptedPasswordDto entry)
+    {
+        _editingEntryId = entry.Id;
+        _formTitle = entry.Title;
+        _formUsername = entry.UsernameOrEmail;
+        _formPassword = entry.PlainPassword;
+        _formCategory = entry.Category;
+        _formNotes = entry.PlainNotes;
+        _formRotationDays = entry.RotationIntervalDays;
+        _showForm = true;
+    }
+
+    private async Task SaveEntryAsync()
+    {
+        if (Session.CurrentUser is null || string.IsNullOrWhiteSpace(_formTitle) || string.IsNullOrWhiteSpace(_formPassword))
+        {
+            Snackbar.Add("Titel und Passwort sind Pflichtfelder.", Severity.Warning);
+            return;
+        }
+
+        _isBusy = true;
+        try
+        {
+            var masterKey = Session.GetMasterKeyOrThrow();
+
+            if (_editingEntryId is null)
+            {
+                await VaultService.CreateEntryAsync(
+                    Session.CurrentUser.Id, masterKey, _formTitle.Trim(), _formUsername.Trim(),
+                    _formPassword, _formCategory?.Trim(), _formNotes?.Trim(), _formRotationDays);
+                Snackbar.Add("Eintrag verschlüsselt gespeichert.", Severity.Success);
+            }
+            else
+            {
+                await VaultService.RotateOrUpdateEntryAsync(
+                    _editingEntryId.Value, masterKey, _formTitle.Trim(), _formUsername.Trim(),
+                    _formPassword, _formCategory?.Trim(), _formNotes?.Trim(), _formRotationDays);
+                Snackbar.Add("Eintrag aktualisiert.", Severity.Success);
+            }
+
+            _showForm = false;
+            await LoadEntriesAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Speicherfehler: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task DeleteEntryAsync(Guid id)
+    {
+        try
+        {
+            await VaultService.DeleteEntryAsync(id);
+            _entries.RemoveAll(e => e.Id == id);
+            Snackbar.Add("Eintrag gelöscht.", Severity.Info);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Löschfehler: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task ExportBackupAsync()
+    {
+        if (Session.CurrentUser is null) return;
+        try
+        {
+            var json = await VaultService.ExportEncryptedBackupJsonAsync(Session.CurrentUser.Id);
+            var base64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
+            var fileName = $"kagitaba-backup-{DateTime.UtcNow:yyyyMMdd-HHmm}.json";
+
+            await JS.InvokeVoidAsync("eval", $@"
+                const a = document.createElement('a');
+                a.href = 'data:application/json;base64,{base64}';
+                a.download = '{fileName}';
+                a.click();
+            ");
+            Snackbar.Add("Verschlüsseltes Backup heruntergeladen.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Exportfehler: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task ImportBackupAsync(IBrowserFile? file)
+    {
+        if (file is null || Session.CurrentUser is null) return;
+        try
+        {
+            using var reader = new StreamReader(file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024));
+            var json = await reader.ReadToEndAsync();
+            var count = await VaultService.ImportEncryptedBackupJsonAsync(Session.CurrentUser.Id, json);
+            await LoadEntriesAsync();
+            Snackbar.Add($"{count} verschlüsselte Einträge importiert.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Importfehler: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void ToggleReveal(Guid id)
+    {
+        if (!_revealedIds.Add(id))
+            _revealedIds.Remove(id);
+    }
+
+    private async Task CopyToClipboardAsync(string text)
+    {
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+        Snackbar.Add("Passwort in Zwischenablage kopiert.", Severity.Success);
+    }
+
+    private void GenerateRandomPassword()
+    {
+        const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*_-+?";
+        Span<byte> randomBytes = stackalloc byte[20];
+        RandomNumberGenerator.Fill(randomBytes);
+
+        var result = new char[20];
+        for (int i = 0; i < result.Length; i++)
+            result[i] = chars[randomBytes[i] % chars.Length];
+
+        _formPassword = new string(result);
+    }
+
+    private void HandleLock()
+    {
+        _entries.Clear();
+        _revealedIds.Clear();
+        _showForm = false;
+        Session.Lock();
+        Snackbar.Add("Tresor gesperrt und Master-Key aus dem RAM entfernt.", Severity.Info);
+    }
+
+    public void Dispose()
+        => Session.OnStateChanged -= HandleSessionStateChanged;
+}

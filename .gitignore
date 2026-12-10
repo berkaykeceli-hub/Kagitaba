@@ -361,3 +361,6 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Lokale Supabase-Konfiguration mit Keys nicht ins Repo pushen
+**/wwwroot/appsettings.json

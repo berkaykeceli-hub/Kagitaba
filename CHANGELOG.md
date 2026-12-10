@@ -5,9 +5,19 @@ Das Format basiert auf Keep a Changelog.
 
 ## [Unreleased]
 ### Geplant
-- Kryptografischer Passwort-Generator, 30-Tage-Überfälligkeitslogik & Historie in Kagitaba.Application umsetzen
-- Supabase-Datenbankschema (inkl. Row-Level-Security) & IVaultRepository in Kagitaba.Infrastructure anbinden
-- MudBlazor-Oberfläche in Kagitaba.UI entwickeln
+- Finales UI/UX-Design (aus isoliertem Design-Projekt) in die Blazor-Komponentenstruktur integrieren
+- Master-Passwort-Änderung inkl. Client-seitiger Re-Encryption aller Tresor-Einträge umsetzen
+- 30-Sekunden Clipboard-Auto-Clear nach dem Kopieren eines Passworts ergänzen
+- Security-Toolbox (`IToolboxModule`) mit ersten Mini-Tools (z. B. Entropie-Checker, 2FA/TOTP-Generator) erweitern
+
+## [0.4.0] - 2026-12-10
+### Hinzugefügt & Geändert (Added & Changed)
+- **Supabase-Backend & Row-Level Security (RLS):** `SupabaseAuthService` und `SupabaseVaultRepository` vollständig an Supabase Auth und PostgreSQL angebunden (`user_profiles`, `password_entries`, `password_history`).
+- **Geschützter Pre-Login-Salt-Abruf:** `SECURITY DEFINER`-RPC-Funktion `get_profile_for_unlock` eingerichtet, um das Benutzer-Salt beim Entsperren abzurufen, ohne `user_profiles` öffentlich lesbar zu machen.
+- **Browser-Kryptografie (WebCrypto API):** Clientseitige PBKDF2-Schlüsselableitung und AES-256-GCM-Verschlüsselung über `window.kagitabaCrypto` (`WebCryptoService`) in Blazor WebAssembly integriert.
+- **RAM-Session & Auto-Lock:** `VaultSessionState` um einen 5-Minuten-Inaktivitäts-Timer sowie `Array.Clear`-Bereinigung des Master-Keys beim Sperren erweitert.
+- **Vorläufiges Tresor-Dashboard (`Kagitaba.Web`):** Funktionale MudBlazor-Oberfläche für Registrierung, Login, Eintragsverwaltung (CRUD), Passwort-Rotation inkl. 5er-Historie, Live-Suche, Zufallspasswort-Generator sowie verschlüsselten JSON-Backup-Export/-Import umgesetzt.
+- **Konfigurations-Sicherheit:** Supabase-Verbindungsdaten in `Kagitaba.Web/wwwroot/appsettings.json` ausgelagert und über `.gitignore` vom Repository ausgeschlossen.
 
 ## [0.3.0] - 2026-12-09
 ### Hinzugefügt (Added)

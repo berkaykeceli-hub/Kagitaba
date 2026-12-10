@@ -23,7 +23,14 @@ public class VaultService
         Guid userProfileId, byte[] masterKey, CancellationToken ct = default)
     {
         var entries = await _repository.GetEntriesByUserIdAsync(userProfileId, ct);
-        return entries.Select(e => DecryptEntry(e, masterKey)).ToList();
+        var result = new List<DecryptedPasswordDto>(entries.Count);
+
+        foreach (var entry in entries)
+        {
+            result.Add(await DecryptEntryAsync(entry, masterKey));
+        }
+
+        return result;
     }
 
     // Erstellt einen neuen Eintrag und verschlüsselt Passwort + Notizen vor dem Speichern
@@ -38,10 +45,10 @@ public class VaultService
         int rotationIntervalDays = 30,
         CancellationToken ct = default)
     {
-        var encryptedPw = _crypto.Encrypt(plainPassword, masterKey);
+        var encryptedPw = await _crypto.EncryptAsync(plainPassword, masterKey);
         EncryptedPayload? encryptedNotes = string.IsNullOrWhiteSpace(plainNotes)
             ? null
-            : _crypto.Encrypt(plainNotes, masterKey);
+            : await _crypto.EncryptAsync(plainNotes, masterKey);
 
         var now = DateTime.UtcNow;
         var entry = new PasswordEntry
@@ -80,7 +87,7 @@ public class VaultService
         var entry = await _repository.GetEntryByIdAsync(entryId, ct)
             ?? throw new KeyNotFoundException("Passwort-Eintrag wurde nicht gefunden.");
 
-        var currentPlainPassword = _crypto.Decrypt(
+        var currentPlainPassword = await _crypto.DecryptAsync(
             new EncryptedPayload(entry.EncryptedPassword, entry.PasswordNonceBase64, entry.PasswordTagBase64),
             masterKey);
 
@@ -103,7 +110,7 @@ public class VaultService
                 entry.History.Remove(oldest);
             }
 
-            var newEncryptedPw = _crypto.Encrypt(newPlainPassword, masterKey);
+            var newEncryptedPw = await _crypto.EncryptAsync(newPlainPassword, masterKey);
             entry.EncryptedPassword = newEncryptedPw.CipherTextBase64;
             entry.PasswordNonceBase64 = newEncryptedPw.NonceBase64;
             entry.PasswordTagBase64 = newEncryptedPw.TagBase64;
@@ -123,7 +130,7 @@ public class VaultService
         }
         else
         {
-            var encryptedNotes = _crypto.Encrypt(plainNotes, masterKey);
+            var encryptedNotes = await _crypto.EncryptAsync(plainNotes, masterKey);
             entry.EncryptedNotes = encryptedNotes.CipherTextBase64;
             entry.NotesNonceBase64 = encryptedNotes.NonceBase64;
             entry.NotesTagBase64 = encryptedNotes.TagBase64;
@@ -168,9 +175,9 @@ public class VaultService
         return importedEntries.Count;
     }
 
-    private DecryptedPasswordDto DecryptEntry(PasswordEntry entry, byte[] masterKey)
+    private async Task<DecryptedPasswordDto> DecryptEntryAsync(PasswordEntry entry, byte[] masterKey)
     {
-        var plainPassword = _crypto.Decrypt(
+        var plainPassword = await _crypto.DecryptAsync(
             new EncryptedPayload(entry.EncryptedPassword, entry.PasswordNonceBase64, entry.PasswordTagBase64),
             masterKey);
 
@@ -179,18 +186,19 @@ public class VaultService
             !string.IsNullOrEmpty(entry.NotesNonceBase64) &&
             !string.IsNullOrEmpty(entry.NotesTagBase64))
         {
-            plainNotes = _crypto.Decrypt(
+            plainNotes = await _crypto.DecryptAsync(
                 new EncryptedPayload(entry.EncryptedNotes, entry.NotesNonceBase64, entry.NotesTagBase64),
                 masterKey);
         }
 
-        var historyDtos = entry.History
-            .OrderByDescending(h => h.ReplacedAtUtc)
-            .Select(h => new DecryptedHistoryDto(
-                h.Id,
-                _crypto.Decrypt(new EncryptedPayload(h.EncryptedPassword, h.NonceBase64, h.TagBase64), masterKey),
-                h.ReplacedAtUtc))
-            .ToList();
+        var historyDtos = new List<DecryptedHistoryDto>();
+        foreach (var h in entry.History.OrderByDescending(h => h.ReplacedAtUtc))
+        {
+            var decryptedHistoryPw = await _crypto.DecryptAsync(
+                new EncryptedPayload(h.EncryptedPassword, h.NonceBase64, h.TagBase64),
+                masterKey);
+            historyDtos.Add(new DecryptedHistoryDto(h.Id, decryptedHistoryPw, h.ReplacedAtUtc));
+        }
 
         return new DecryptedPasswordDto(
             entry.Id,

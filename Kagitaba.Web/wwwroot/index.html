@@ -8,6 +8,8 @@
     <base href="/" />
     <link rel="preload" id="webassembly" />
     <link rel="stylesheet" href="css/app.css" />
+    <link href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap" rel="stylesheet" />
+    <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
     <!-- If you add any scoped CSS files, uncomment the following to load them
     <link href="Kagitaba.Web.styles.css" rel="stylesheet" /> -->
     <script type="importmap"></script>
@@ -28,6 +30,67 @@
         <span class="dismiss">🗙</span>
     </div>
     <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+    <script src="_content/MudBlazor/MudBlazor.min.js"></script>
+
+    <script>
+            window.kagitabaCrypto = {
+                deriveKey: async function (password, saltBase64, iterations) {
+                    const enc = new TextEncoder();
+                    const salt = Uint8Array.from(atob(saltBase64), c => c.charCodeAt(0));
+                    const baseKey = await crypto.subtle.importKey(
+                        "raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]
+                    );
+                    const bits = await crypto.subtle.deriveBits(
+                        { name: "PBKDF2", salt: salt, iterations: iterations, hash: "SHA-256" },
+                        baseKey,
+                        256
+                    );
+                    return btoa(String.fromCharCode(...new Uint8Array(bits)));
+                },
+                encrypt: async function (plainText, keyBase64) {
+                    const enc = new TextEncoder();
+                    const rawKey = Uint8Array.from(atob(keyBase64), c => c.charCodeAt(0));
+                    const nonce = crypto.getRandomValues(new Uint8Array(12));
+                    const cryptoKey = await crypto.subtle.importKey(
+                        "raw", rawKey, "AES-GCM", false, ["encrypt"]
+                    );
+                    const encryptedBuffer = await crypto.subtle.encrypt(
+                        { name: "AES-GCM", iv: nonce, tagLength: 128 },
+                        cryptoKey,
+                        enc.encode(plainText)
+                    );
+                    const fullBytes = new Uint8Array(encryptedBuffer);
+                    const cipherBytes = fullBytes.slice(0, fullBytes.length - 16);
+                    const tagBytes = fullBytes.slice(fullBytes.length - 16);
+                    return {
+                        cipherTextBase64: btoa(String.fromCharCode(...cipherBytes)),
+                        nonceBase64: btoa(String.fromCharCode(...nonce)),
+                        tagBase64: btoa(String.fromCharCode(...tagBytes))
+                    };
+                },
+                decrypt: async function (cipherTextBase64, nonceBase64, tagBase64, keyBase64) {
+                    const dec = new TextDecoder();
+                    const rawKey = Uint8Array.from(atob(keyBase64), c => c.charCodeAt(0));
+                    const nonce = Uint8Array.from(atob(nonceBase64), c => c.charCodeAt(0));
+                    const cipherBytes = Uint8Array.from(atob(cipherTextBase64), c => c.charCodeAt(0));
+                    const tagBytes = Uint8Array.from(atob(tagBase64), c => c.charCodeAt(0));
+
+                    const combined = new Uint8Array(cipherBytes.length + tagBytes.length);
+                    combined.set(cipherBytes);
+                    combined.set(tagBytes, cipherBytes.length);
+
+                    const cryptoKey = await crypto.subtle.importKey(
+                        "raw", rawKey, "AES-GCM", false, ["decrypt"]
+                    );
+                    const decryptedBuffer = await crypto.subtle.decrypt(
+                        { name: "AES-GCM", iv: nonce, tagLength: 128 },
+                        cryptoKey,
+                        combined
+                    );
+                    return dec.decode(decryptedBuffer);
+                }
+            };
+    </script>
 </body>
 
 </html>

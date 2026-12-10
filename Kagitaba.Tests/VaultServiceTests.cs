@@ -5,20 +5,26 @@ using Kagitaba.Infrastructure.Security;
 
 namespace Kagitaba.Tests;
 
-public class VaultServiceTests
+public class VaultServiceTests : IAsyncLifetime
 {
     private readonly AesGcmCryptoService _crypto = new();
     private readonly InMemoryVaultRepository _repo = new();
     private readonly VaultService _vaultService;
-    private readonly byte[] _masterKey;
+    private byte[] _masterKey = [];
     private readonly Guid _userId = Guid.NewGuid();
 
     public VaultServiceTests()
     {
         _vaultService = new VaultService(_repo, _crypto);
-        var salt = _crypto.GenerateSalt();
-        _masterKey = _crypto.DeriveKey("TestMasterPasswort2026!", salt, iterations: 10_000);
     }
+
+    public async Task InitializeAsync()
+    {
+        var salt = _crypto.GenerateSalt();
+        _masterKey = await _crypto.DeriveKeyAsync("TestMasterPasswort2026!", salt, iterations: 10_000);
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task CreateAndGetDecryptedEntries_EncryptsInStorageAndDecryptsInMemory()
